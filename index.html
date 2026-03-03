@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hydroelectric Power Plants – Aysén & Magallanes (Chile) / Ancash & Lima (Peru)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: #0f1923;
+      color: #e8f4f8;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Header ── */
+    #header {
+      background: linear-gradient(135deg, #0d2137 0%, #1a3a52 100%);
+      border-bottom: 2px solid #2a6496;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      gap: 16px;
+    }
+    #header h1 {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #7ecfff;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    #header p {
+      font-size: 0.75rem;
+      color: #8ab4cc;
+      margin-top: 2px;
+    }
+
+    /* ── Filter bar ── */
+    #filters {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .filter-btn {
+      background: #1c3a52;
+      border: 1px solid #2a5a7a;
+      color: #9fcfe8;
+      padding: 5px 12px;
+      border-radius: 20px;
+      cursor: pointer;
+      font-size: 0.72rem;
+      font-weight: 600;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+    .filter-btn:hover { background: #254d6e; }
+    .filter-btn.active {
+      background: #2a6496;
+      border-color: #4b9acc;
+      color: #fff;
+    }
+    .filter-btn.cancelled-btn.active {
+      background: #7a3a3a;
+      border-color: #c06060;
+      color: #ffd0d0;
+    }
+
+    /* ── Layout ── */
+    #main {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── Sidebar ── */
+    #sidebar {
+      width: 300px;
+      min-width: 260px;
+      background: #111e2a;
+      border-right: 1px solid #1e3a52;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #sidebar-header {
+      background: #152738;
+      padding: 12px 16px;
+      border-bottom: 1px solid #1e3a52;
+    }
+    #sidebar-header h2 {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #6bb5d8;
+    }
+    #plant-list {
+      overflow-y: auto;
+      flex: 1;
+      padding: 8px;
+    }
+    #plant-list::-webkit-scrollbar { width: 5px; }
+    #plant-list::-webkit-scrollbar-track { background: #0f1923; }
+    #plant-list::-webkit-scrollbar-thumb { background: #2a5a7a; border-radius: 3px; }
+
+    .plant-card {
+      background: #162535;
+      border: 1px solid #1e3a52;
+      border-left: 4px solid #2a6496;
+      border-radius: 6px;
+      padding: 10px 12px;
+      margin-bottom: 6px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .plant-card:hover { background: #1d3448; border-left-color: #4b9acc; }
+    .plant-card.active { background: #1d3d5a; border-left-color: #7ecfff; }
+    .plant-card.cancelled { border-left-color: #8b3a3a; opacity: 0.7; }
+    .plant-card.under-construction { border-left-color: #8b7a00; }
+
+    .plant-card .card-name {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #cce8f4;
+      margin-bottom: 4px;
+      line-height: 1.3;
+    }
+    .plant-card .card-meta {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .badge {
+      font-size: 0.65rem;
+      padding: 2px 7px;
+      border-radius: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge-mw { background: #1a4a6e; color: #7ecfff; }
+    .badge-chile { background: #1a3a1a; color: #6fc96f; }
+    .badge-peru { background: #3a1a1a; color: #e08080; }
+    .badge-cancelled { background: #3a1a1a; color: #ff8080; }
+    .badge-construction { background: #3a3a00; color: #ffd060; }
+    .badge-year { background: #1a1a3a; color: #8080e0; }
+    .badge-turbine { background: #1a3a3a; color: #60c0b0; }
+    .badge-region { background: #2a2020; color: #c09060; }
+
+    /* ── Map ── */
+    #map {
+      flex: 1;
+      z-index: 0;
+    }
+
+    /* ── Stats bar ── */
+    #statsbar {
+      background: #0d1f2d;
+      border-top: 1px solid #1e3a52;
+      padding: 8px 20px;
+      display: flex;
+      gap: 24px;
+      font-size: 0.72rem;
+      color: #6ba8c8;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+    .stat-item strong { color: #7ecfff; font-size: 0.9rem; }
+
+    /* ── Leaflet popup custom ── */
+    .leaflet-popup-content-wrapper {
+      background: #0f2236;
+      color: #cce8f4;
+      border: 1px solid #2a5a7a;
+      border-radius: 10px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.6);
+      max-width: 340px;
+    }
+    .leaflet-popup-tip { background: #0f2236; }
+    .leaflet-popup-content { margin: 14px 16px; font-size: 0.8rem; line-height: 1.5; }
+
+    .popup-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #7ecfff;
+      margin-bottom: 10px;
+      border-bottom: 1px solid #1e4060;
+      padding-bottom: 8px;
+    }
+    .popup-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 4px 10px;
+    }
+    .popup-label {
+      color: #6bb5d8;
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+      padding-top: 1px;
+    }
+    .popup-value { color: #cce8f4; }
+    .popup-note {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid #1e4060;
+      font-size: 0.72rem;
+      color: #8ab4cc;
+      font-style: italic;
+    }
+    .popup-status-cancelled { color: #ff8080; font-weight: 700; }
+    .popup-status-construction { color: #ffd060; font-weight: 700; }
+
+    /* ── Legend ── */
+    .map-legend {
+      background: #0f2236;
+      border: 1px solid #2a5a7a;
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 0.72rem;
+      color: #8ab4cc;
+      min-width: 150px;
+    }
+    .map-legend h4 {
+      color: #7ecfff;
+      font-size: 0.75rem;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 5px;
+    }
+    .legend-dot {
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.3);
+      flex-shrink: 0;
+    }
+
+    /* search */
+    #search-wrap {
+      padding: 8px;
+      border-bottom: 1px solid #1e3a52;
+    }
+    #search-input {
+      width: 100%;
+      background: #0f1923;
+      border: 1px solid #2a5a7a;
+      color: #cce8f4;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+    }
+    #search-input::placeholder { color: #4a7a9a; }
+    #search-input:focus { outline: none; border-color: #4b9acc; }
+
+    /* region group header */
+    .group-label {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #4a7a9a;
+      padding: 6px 4px 4px;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<div id="header">
+  <div>
+    <h1>Hydroelectric Power Plants</h1>
+    <p>Aysén & Magallanes, Chile &nbsp;·&nbsp; Ancash & Lima, Peru</p>
+  </div>
+  <div id="filters">
+    <button class="filter-btn active" data-filter="all">All Plants</button>
+    <button class="filter-btn" data-filter="chile-aysen">Aysén (CL)</button>
+    <button class="filter-btn" data-filter="chile-magallanes">Magallanes (CL)</button>
+    <button class="filter-btn" data-filter="peru-ancash">Ancash (PE)</button>
+    <button class="filter-btn" data-filter="peru-lima">Lima (PE)</button>
+    <button class="filter-btn cancelled-btn" data-filter="cancelled">Show Cancelled</button>
+  </div>
+</div>
+
+<!-- Main -->
+<div id="main">
+  <!-- Sidebar -->
+  <div id="sidebar">
+    <div id="sidebar-header">
+      <h2>Plant Directory</h2>
+    </div>
+    <div id="search-wrap">
+      <input id="search-input" type="text" placeholder="Search plants…" />
+    </div>
+    <div id="plant-list"></div>
+  </div>
+  <!-- Map -->
+  <div id="map"></div>
+</div>
+
+<!-- Stats bar -->
+<div id="statsbar">
+  <div class="stat-item"><strong id="stat-total">0</strong> plants shown</div>
+  <div class="stat-item"><strong id="stat-mw">0</strong> MW operational capacity</div>
+  <div class="stat-item"><strong id="stat-gwh">0</strong> GWh/yr generation</div>
+  <div class="stat-item"><strong id="stat-oldest">–</strong> oldest plant</div>
+</div>
+
+<script>
+/* ============================================================
+   PLANT DATA
+   ============================================================ */
+const plants = [
+  /* ── CHILE – AYSÉN ── */
+  {
+    id: "CL-AYS-001",
+    name: "Lago Atravesado",
+    country: "Chile", region: "Aysén", filterKey: "chile-aysen",
+    lat: -45.808, lng: -72.236,
+    mw: 11.0, year: 2003, age: 2026 - 2003,
+    turbine: "Pelton / Francis (small)",
+    units: 2,
+    river: "Lago Atravesado / Lago Elizalde",
+    type: "Run-of-river",
+    gwh: 41,
+    owner: "EDELAYSEN (SAESA Group)",
+    status: "operational",
+    glacial: { level: "minimal", source: "Primarily precipitation-fed; Aysén receives 1,500–3,000 mm/yr rainfall. Minor contribution possible from small local Andean glaciers in the Coyhaique highlands, none of which are connected to the major Patagonian ice fields." },
+    note: "Largest hydro plant ever built in Aysén Region. Provides ~25% of the Aysén electrical system. Located 27 km SW of Coyhaique."
+  },
+  {
+    id: "CL-AYS-002",
+    name: "Central Aysén (Puerto Aysén)",
+    country: "Chile", region: "Aysén", filterKey: "chile-aysen",
+    lat: -45.40, lng: -72.70,
+    mw: 6.6, year: 1980, age: 2026 - 1980,
+    turbine: "Unknown (small)",
+    units: null,
+    river: "Río Aysén (Río Simpson tributary)",
+    type: "Run-of-river",
+    gwh: null,
+    owner: "EDELAYSEN (SAESA Group)",
+    status: "operational",
+    glacial: { level: "partial", source: "Río Simpson drains a large basin with some glaciated Andean tributaries. However, the exceptionally high Patagonian rainfall (~2,000–4,000 mm/yr) dominates flow; glacial melt is a secondary contributor from small valley glaciers." },
+    note: "Expanded by 1.4 MW in 2002 to reach 6.6 MW. Part of the Aysén isolated electrical system."
+  },
+  {
+    id: "CL-AYS-003",
+    name: "Lago Monreal",
+    country: "Chile", region: "Aysén", filterKey: "chile-aysen",
+    lat: -46.50, lng: -72.00,
+    mw: 2.1, year: null, age: null,
+    turbine: "Unknown (small)",
+    units: null,
+    river: "Lago Monreal / General Carrera system",
+    type: "Run-of-river",
+    gwh: null,
+    owner: "EDELAYSEN (SAESA Group)",
+    status: "operational",
+    glacial: { level: "partial", source: "Lago General Carrera (South America's 2nd-largest lake) receives glacial meltwater from the Northern Patagonian Ice Field (Campo de Hielo Norte) via rivers on its western shore, including Río Nef and Glaciar Soler tributaries." },
+    note: "Small plant serving the General Carrera subsystem of the Aysén isolated grid."
+  },
+  {
+    id: "CL-AYS-004",
+    name: "Río Azul (Palena)",
+    country: "Chile", region: "Aysén", filterKey: "chile-aysen",
+    lat: -43.73, lng: -72.65,
+    mw: 1.4, year: 1987, age: 2026 - 1987,
+    turbine: "Unknown",
+    units: 4,
+    river: "Río Azul",
+    type: "Run-of-river",
+    gwh: null,
+    owner: "EDELAYSEN (SAESA Group)",
+    status: "operational",
+    glacial: { level: "partial", source: "Río Azul originates in glaciated Andean terrain in the Palena-Carrenleufú watershed. Glaciated peaks in the border Andes contribute seasonal meltwater, but high Patagonian rainfall (>3,000 mm/yr) dominates annual flow." },
+    note: "4 generating units. Located in Palena Province (northernmost part of Aysén region border area)."
+  },
+  {
+    id: "CL-AYS-005",
+    name: "HidroAysén – Baker & Pascua Complex",
+    country: "Chile", region: "Aysén", filterKey: "chile-aysen",
+    lat: -47.80, lng: -72.90,
+    mw: 2750, year: null, age: null,
+    turbine: "N/A – Cancelled",
+    units: null,
+    river: "Río Baker & Río Pascua",
+    type: "Reservoir (5-plant complex)",
+    gwh: 18430,
+    owner: "HidroAysén S.A. (Endesa Chile / Colbún – abandoned)",
+    status: "cancelled",
+    glacial: { level: "heavy", source: "Río Baker (Chile's largest river by volume) drains the Northern Patagonian Ice Field (Campo de Hielo Norte) via Lago General Carrera and Lago Cochrane. Río Pascua drains the Southern Patagonian Ice Field (Campo de Hielo Sur) via Lago O'Higgins. Both rivers are among the most glacially dominated in the Americas." },
+    note: "Definitively cancelled in November 2017. Would have been one of the largest dam projects in the Americas. 5 plants: Baker 1 (660 MW), Baker 2 (360 MW), Pascua 1 (460 MW), Pascua 2.1 (570 MW), Pascua 2.2 (700 MW). Environmental approval overturned 2014."
+  },
+  /* ── CHILE – MAGALLANES ── */
+  {
+    id: "CL-MAG-001",
+    name: "Guerrico Mini-Hydro (Puerto Williams)",
+    country: "Chile", region: "Magallanes", filterKey: "chile-magallanes",
+    lat: -54.94, lng: -67.85,
+    mw: 1.0, year: null, age: null,
+    turbine: "Unknown",
+    units: null,
+    river: "Río Guerrico",
+    type: "Run-of-river",
+    gwh: null,
+    owner: "Empresa Eléctrica de Magallanes (EDELMAG)",
+    status: "under-construction",
+    glacial: { level: "minimal", source: "Navarino Island has no significant active glaciers. The Dientes de Navarino range reaches only ~1,200 m — historically glaciated but ice-free today. Río Guerrico is primarily rainfall and snowmelt fed." },
+    note: "Received environmental approval from COEVA Magallanes in February 2026. Would be the FIRST hydroelectric plant in the Magallanes Region. Aims to reduce diesel dependence in Puerto Williams (world's southernmost city). Investment ~US$8M."
+  },
+  /* ── PERU – ANCASH ── */
+  {
+    id: "PE-ANC-001",
+    name: "Cañón del Pato",
+    country: "Peru", region: "Ancash", filterKey: "peru-ancash",
+    lat: -8.813, lng: -77.853,
+    mw: 263, year: 1958, age: 2026 - 1958,
+    turbine: "Pelton",
+    units: 6,
+    river: "Río Santa",
+    type: "Run-of-river (underground powerhouse)",
+    gwh: 1446,
+    owner: "Orazul Energy / Kallpa Generación S.A.",
+    status: "operational",
+    glacial: { level: "heavy", source: "Cordillera Blanca glaciers (~800 km² glaciated area) — the world's largest concentration of tropical glaciers. Meltwater from >700 glaciers including Huascarán, Artesonraju, Chopicalqui, and Pastoruri feeds the Río Santa. Studies (Baraer et al. 2012) show glacial melt contributes 10–40% of annual flow and >40% of dry-season baseflow. Glacial retreat is an increasing risk to long-term generation." },
+    note: "Iconic plant designed by Peruvian engineer Santiago Antúnez de Mayolo. Powerhouse is entirely underground, carved inside the Cañón del Pato gorge. 6 × Pelton units (41 MW each). Major rehabilitations: 1967, 1981, 1999. One of Peru's most strategic hydro assets."
+  },
+  {
+    id: "PE-ANC-002",
+    name: "Quitaracsa",
+    country: "Peru", region: "Ancash", filterKey: "peru-ancash",
+    lat: -8.803, lng: -77.852,
+    mw: 118, year: 2015, age: 2026 - 2015,
+    turbine: "Pelton",
+    units: 2,
+    river: "Río Quitaracsa (tributary of Río Santa)",
+    type: "Run-of-river",
+    gwh: 596,
+    owner: "ENGIE Energía Perú S.A.",
+    status: "operational",
+    glacial: { level: "heavy", source: "Headwaters drain glaciated terrain of the Cordillera Blanca. The Quitaracsa joins the Río Santa just north of Cañón del Pato; shares the same glacial source regime as the Santa, fed by Cordillera Blanca glaciers to the east." },
+    note: "Gross head: 862 m. 2 × Pelton units (56 MW each) by Rainpower. ~5 km conduction tunnel. Dam: 450,000 m³. Construction 2010–2015. Near Cañón del Pato on the Santa River."
+  },
+  {
+    id: "PE-ANC-003",
+    name: "Cahua",
+    country: "Peru", region: "Ancash", filterKey: "peru-ancash",
+    lat: -10.38, lng: -77.27,
+    mw: 46, year: 1967, age: 2026 - 1967,
+    turbine: "Francis",
+    units: 2,
+    river: "Río Pativilca",
+    type: "Run-of-river",
+    gwh: 299,
+    owner: "Statkraft Peru S.A.",
+    status: "operational",
+    glacial: { level: "partial", source: "Upper Pativilca basin receives meltwater from glaciers in the Cordillera de Raura (~5,000–5,700 m), a secondary Andean range with documented ice retreat since the 1970s (INAIGEM). Less glacially dependent than the Río Santa; precipitation dominates annual flow." },
+    note: "2 × Francis turbines (21.5 MW each, Riva manufacture). Gross head: 215 m. Design flow: 24 m³/s. Remotely operated from Lima since 2014. Powers ~190,000 homes. Major overhaul 2013–2014."
+  },
+  /* ── PERU – LIMA ── */
+  {
+    id: "PE-LIM-001",
+    name: "Huinco",
+    country: "Peru", region: "Lima", filterKey: "peru-lima",
+    lat: -11.7645, lng: -76.6153,
+    mw: 258, year: 1964, age: 2026 - 1964,
+    turbine: "Pelton",
+    units: 4,
+    river: "Río Santa Eulalia / trans-Andean tunnel",
+    type: "Reservoir",
+    gwh: 866,
+    owner: "Actis LLP (acquired from Enel Generación Peru, 2024)",
+    status: "operational",
+    glacial: { level: "partial", source: "Santa Eulalia headwaters drain the Cordillera La Viuda (~5,000 m, western Andes). Small glaciers and permanent snowfields at high altitude contribute to dry-season flow. The trans-Andean tunnel also draws water from the Rímac watershed, which has its own glaciated sources in the Cordillera Central near Ticlio pass." },
+    note: "Highest hydraulic head plant in Peru: 1,245–1,293 m. 4 × horizontal Pelton turbines (64 MW each), speed 514 rpm. ~70 km east of Lima. Water supplied via trans-Andean tunnel. Rehabilitated 2017–2019 by ANDRITZ."
+  },
+  {
+    id: "PE-LIM-002",
+    name: "Matucana (Pablo Boner)",
+    country: "Peru", region: "Lima", filterKey: "peru-lima",
+    lat: -11.8865, lng: -76.4556,
+    mw: 120, year: 1972, age: 2026 - 1972,
+    turbine: "Pelton",
+    units: 2,
+    river: "Río Rímac / Yuracmayo reservoir",
+    type: "Run-of-river",
+    gwh: null,
+    owner: "Actis LLP (acquired from Enel Generación Peru, 2024)",
+    status: "operational",
+    glacial: { level: "partial", source: "Río Rímac originates near Ticlio pass (4,818 m) in the Cordillera Central. Glaciers on surrounding peaks (Puajanca, Alcoy, and others) contribute to dry-season baseflow. Rapid glacial retreat documented by SENAMHI and INAIGEM; 40% of Rímac glaciers lost since 1970." },
+    note: "2 × double horizontal Pelton turbines (64 MW each), speed 450 rpm. 20 km intake tunnel. Also known as 'Central Pablo Boner'. ~64 km east of Lima. Rehabilitated 2017–2019 by ANDRITZ."
+  },
+  {
+    id: "PE-LIM-003",
+    name: "Callahuanca",
+    country: "Peru", region: "Lima", filterKey: "peru-lima",
+    lat: -11.827, lng: -76.619,
+    mw: 84, year: 1938, age: 2026 - 1938,
+    turbine: "Pelton",
+    units: 4,
+    river: "Río Santa Eulalia",
+    type: "Reservoir",
+    gwh: 614,
+    owner: "Actis LLP (acquired from Enel Generación Peru, 2024)",
+    status: "operational",
+    glacial: { level: "partial", source: "Río Santa Eulalia drains the Cordillera La Viuda (western Andes, ~5,000 m). Glaciers and permanent snowfields in the upper basin supplement dry-season flow, though the river is primarily rainfall-fed during the wet season (Dec–Mar)." },
+    note: "Oldest major active hydro plant in Peru (88 years). Head: 425 m. 4 units (3 × 20 MVA + 1 × 44 MVA). Severely damaged by El Niño landslides in 2017; fully rehabilitated by ANDRITZ by mid-2018. In Callahuanca Gorge, 52 km east of Lima."
+  },
+  {
+    id: "PE-LIM-004",
+    name: "Moyopampa",
+    country: "Peru", region: "Lima", filterKey: "peru-lima",
+    lat: -11.929, lng: -76.689,
+    mw: 69, year: 1951, age: 2026 - 1951,
+    turbine: "Pelton",
+    units: 3,
+    river: "Río Rímac / Río Santa Eulalia",
+    type: "Run-of-river",
+    gwh: 468,
+    owner: "Actis LLP (acquired from Enel Generación Peru, 2024)",
+    status: "operational",
+    glacial: { level: "partial", source: "Combines tailwater from the Rímac and Santa Eulalia systems, both partially glacially fed from the Cordillera Central (Ticlio glaciers) and Cordillera La Viuda respectively. Glacial melt sustains baseflow during the May–Nov dry season." },
+    note: "3 × Pelton turbines by ANDRITZ Hydro. Modernized 2007 and 2015. Part of the historic Rímac/Santa Eulalia cascade. ~40 km east of Lima."
+  },
+  {
+    id: "PE-LIM-005",
+    name: "Huampaní",
+    country: "Peru", region: "Lima", filterKey: "peru-lima",
+    lat: -11.972, lng: -76.783,
+    mw: 31, year: 1960, age: 2026 - 1960,
+    turbine: "Francis",
+    units: 2,
+    river: "Río Rímac",
+    type: "Run-of-river",
+    gwh: 193,
+    owner: "Actis LLP (acquired from Enel Generación Peru, 2024)",
+    status: "operational",
+    glacial: { level: "partial", source: "Lowest plant in the Rímac cascade; by this point glacial melt from Cordillera Central sources (Ticlio pass area) is well-mixed into river flow. The glacial signal is diluted but present — glaciers still buffer dry-season flows for the entire downstream cascade." },
+    note: "2 × Francis turbines (30.2 MW combined). Head: 177 m. The furthest downstream and lowest-head plant in the Rímac cascade. ~16 km east of Lima. Additional 0.7 MW HER (Hydro Energy Recovery) unit added in 2017."
+  },
+  {
+    id: "PE-LIM-006",
+    name: "Cheves",
+    country: "Peru", region: "Lima (Huaura)", filterKey: "peru-lima",
+    lat: -10.885, lng: -76.975,
+    mw: 176, year: 2015, age: 2026 - 2015,
+    turbine: "Pelton",
+    units: 2,
+    river: "Río Huaura / Río Checras",
+    type: "Run-of-river",
+    gwh: 825,
+    owner: "Statkraft Peru S.A.",
+    status: "operational",
+    glacial: { level: "partial", source: "Upper Río Huaura drains the Cordillera de Raura (peaks to 5,730 m), where glaciers have retreated significantly since the 1970s (documented by INAIGEM). Glacial melt supplements dry-season baseflow; the Checras tributary adds additional Andean snowmelt." },
+    note: "2 × Pelton turbines (87 MW each) by Rainpower. Gross head: 603 m. 130 km north of Lima. Diverts water from both Huaura and Checras rivers via complex conduit system. Powers >570,000 homes. Construction 2010–2015."
+  },
+  {
+    id: "PE-LIM-007",
+    name: "Chancay",
+    country: "Peru", region: "Lima (Huaral)", filterKey: "peru-lima",
+    lat: -11.15, lng: -76.92,
+    mw: 19.8, year: 2016, age: 2026 - 2016,
+    turbine: "Pelton",
+    units: 2,
+    river: "Río Chancay",
+    type: "Run-of-river",
+    gwh: null,
+    owner: "SINERSA S.A.",
+    status: "operational",
+    glacial: { level: "partial", source: "Upper Río Chancay-Huaral originates in the western Andes near glaciated peaks (~5,000 m) in the Cordillera de Raura range. Minor glacial melt input to dry-season flow; river is primarily precipitation- and snowmelt-fed." },
+    note: "2 × horizontal Pelton turbines. Head: ~731 m. ~160 km north of Lima. Sister plant to Rucuy; both share a 1,300 m penstock and ~13 km derivation conduits. Connected via 60 kV line to SEIN national grid."
+  },
+  {
+    id: "PE-LIM-008",
+    name: "Rucuy",
+    country: "Peru", region: "Lima (Huaral)", filterKey: "peru-lima",
+    lat: -11.18, lng: -76.85,
+    mw: 20.0, year: 2016, age: 2026 - 2016,
+    turbine: "Pelton",
+    units: 4,
+    river: "Río Chancay",
+    type: "Run-of-river",
+    gwh: null,
+    owner: "Empresa Administradora Chungar S.A.C. (Volcán Compañía Minera)",
+    status: "operational",
+    glacial: { level: "partial", source: "Same watershed as Chancay plant — upper Río Chancay-Huaral with minor glacial input from western Andean peaks (~5,000 m). Primarily precipitation- and snowmelt-driven; glacial melt provides a modest dry-season buffer." },
+    note: "4 × horizontal Pelton turbines (5 MW each). Head: 650 m. ~160 km north of Lima. Sister plant to Chancay; shares penstock and conduit system. Commissioned August 2016."
+  }
+];
+
+/* ============================================================
+   COLOUR SCHEME
+   ============================================================ */
+const COLOR = {
+  "chile-aysen":      "#4fc26a",
+  "chile-magallanes": "#a0e080",
+  "peru-ancash":      "#e07070",
+  "peru-lima":        "#f0a060",
+  cancelled:          "#888",
+  "under-construction": "#f0d050"
+};
+
+function plantColor(p) {
+  if (p.status === "cancelled") return COLOR.cancelled;
+  if (p.status === "under-construction") return COLOR["under-construction"];
+  return COLOR[p.filterKey] || "#4b9acc";
+}
+
+/* ============================================================
+   MAP INIT
+   ============================================================ */
+const map = L.map("map", {
+  center: [-25, -76],
+  zoom: 4,
+  zoomControl: true
+});
+
+// Dark tile layer
+L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  maxZoom: 19
+}).addTo(map);
+
+/* ============================================================
+   LEGEND
+   ============================================================ */
+const legend = L.control({ position: "bottomright" });
+legend.onAdd = function () {
+  const div = L.DomUtil.create("div", "map-legend");
+  div.innerHTML = `
+    <h4>Region</h4>
+    <div class="legend-item"><div class="legend-dot" style="background:${COLOR["chile-aysen"]}"></div>Aysén (Chile)</div>
+    <div class="legend-item"><div class="legend-dot" style="background:${COLOR["chile-magallanes"]}"></div>Magallanes (Chile)</div>
+    <div class="legend-item"><div class="legend-dot" style="background:${COLOR["peru-ancash"]}"></div>Ancash (Peru)</div>
+    <div class="legend-item"><div class="legend-dot" style="background:${COLOR["peru-lima"]}"></div>Lima (Peru)</div>
+    <div class="legend-item"><div class="legend-dot" style="background:${COLOR["under-construction"]}"></div>Under Construction</div>
+    <div class="legend-item"><div class="legend-dot" style="background:${COLOR.cancelled}"></div>Cancelled</div>
+    <br/>
+    <h4>Glacial Feeding</h4>
+    <div class="legend-item"><span style="color:#80d8ff;font-size:0.8rem">❄❄❄</span><span>Heavily glacially fed</span></div>
+    <div class="legend-item"><span style="color:#90c8e0;font-size:0.8rem">❄❄</span><span>Partially glacially fed</span></div>
+    <div class="legend-item"><span style="color:#7a9aaa;font-size:0.8rem">❄</span><span>Minimal / no glacial input</span></div>
+    <br/>
+    <h4>Marker Size</h4>
+    <div style="color:#8ab4cc;font-size:0.68rem;">Proportional to installed capacity (MW)</div>
+  `;
+  return div;
+};
+legend.addTo(map);
+
+/* ============================================================
+   MARKERS & POPUPS
+   ============================================================ */
+const markers = {};
+const layerGroups = {};
+
+function mwToRadius(mw) {
+  if (!mw || mw < 1) return 6;
+  return Math.max(7, Math.min(42, 7 + Math.sqrt(mw) * 2.1));
+}
+
+function statusLabel(s) {
+  if (s === "cancelled") return '<span class="popup-status-cancelled">⛔ Cancelled</span>';
+  if (s === "under-construction") return '<span class="popup-status-construction">🚧 Under Construction</span>';
+  return "✅ Operational";
+}
+
+function glacialLabel(g) {
+  if (!g) return { icon: "❓", text: "Unknown", color: "#888" };
+  if (g.level === "heavy")   return { icon: "❄❄❄", text: "Heavily glacially fed", color: "#80d8ff" };
+  if (g.level === "partial") return { icon: "❄❄", text: "Partially glacially fed", color: "#90c8e0" };
+  if (g.level === "minimal") return { icon: "❄", text: "Minimal / no glacial input", color: "#7a9aaa" };
+  return { icon: "❓", text: "Unknown", color: "#888" };
+}
+
+function buildPopup(p) {
+  const fmtMW = p.mw != null ? `<strong>${p.mw.toLocaleString()} MW</strong>` : "N/A";
+  const fmtYear = p.year != null ? `${p.year} (${p.age} yrs ago)` : "Unknown";
+  const fmtGWh = p.gwh != null ? `${p.gwh.toLocaleString()} GWh/yr` : "N/A";
+  const fmtUnits = p.units != null ? p.units : "N/A";
+  const gl = glacialLabel(p.glacial);
+  const glacialRow = p.glacial
+    ? `<div class="popup-label">Glacial Source</div>
+       <div class="popup-value">
+         <span style="color:${gl.color};font-weight:700">${gl.icon} ${gl.text}</span>
+         <div style="margin-top:4px;font-size:0.7rem;color:#8ab4cc;font-style:italic">${p.glacial.source}</div>
+       </div>`
+    : "";
+  return `
+    <div class="popup-title">${p.name}</div>
+    <div class="popup-grid">
+      <div class="popup-label">Country / Region</div><div class="popup-value">${p.country} · ${p.region}</div>
+      <div class="popup-label">Status</div><div class="popup-value">${statusLabel(p.status)}</div>
+      <div class="popup-label">Capacity</div><div class="popup-value">${fmtMW}</div>
+      <div class="popup-label">Commissioned</div><div class="popup-value">${fmtYear}</div>
+      <div class="popup-label">Turbine Type</div><div class="popup-value">${p.turbine}</div>
+      <div class="popup-label">Units</div><div class="popup-value">${fmtUnits}</div>
+      <div class="popup-label">Plant Type</div><div class="popup-value">${p.type}</div>
+      <div class="popup-label">Water Source</div><div class="popup-value">${p.river}</div>
+      ${glacialRow}
+      <div class="popup-label">Annual Gen.</div><div class="popup-value">${fmtGWh}</div>
+      <div class="popup-label">Owner / Operator</div><div class="popup-value">${p.owner}</div>
+    </div>
+    ${p.note ? `<div class="popup-note">${p.note}</div>` : ""}
+  `;
+}
+
+plants.forEach(p => {
+  const color = plantColor(p);
+  const radius = mwToRadius(p.mw);
+  const marker = L.circleMarker([p.lat, p.lng], {
+    radius,
+    fillColor: color,
+    color: "#fff",
+    weight: 1.5,
+    opacity: 0.9,
+    fillOpacity: p.status === "cancelled" ? 0.4 : 0.8
+  }).bindPopup(buildPopup(p), { maxWidth: 350 });
+  marker.addTo(map);
+  markers[p.id] = marker;
+});
+
+/* ============================================================
+   SIDEBAR PLANT LIST
+   ============================================================ */
+let activeFilter = "all";
+let searchQuery = "";
+let showCancelled = false;
+
+const groupOrder = [
+  { key: "chile-aysen",      label: "Chile · Aysén Region" },
+  { key: "chile-magallanes", label: "Chile · Magallanes Region" },
+  { key: "peru-ancash",      label: "Peru · Ancash Department" },
+  { key: "peru-lima",        label: "Peru · Lima Department" }
+];
+
+function buildSidebar() {
+  const listEl = document.getElementById("plant-list");
+  listEl.innerHTML = "";
+
+  const filtered = plants.filter(p => {
+    const matchFilter = activeFilter === "all" || p.filterKey === activeFilter;
+    const matchCancelled = showCancelled || p.status !== "cancelled";
+    const matchSearch = !searchQuery || p.name.toLowerCase().includes(searchQuery) || p.region.toLowerCase().includes(searchQuery) || p.turbine.toLowerCase().includes(searchQuery);
+    return matchFilter && matchCancelled && matchSearch;
+  });
+
+  // Group by region
+  groupOrder.forEach(grp => {
+    const grpPlants = filtered.filter(p => p.filterKey === grp.key);
+    if (grpPlants.length === 0) return;
+    const lbl = document.createElement("div");
+    lbl.className = "group-label";
+    lbl.textContent = grp.label;
+    listEl.appendChild(lbl);
+
+    grpPlants.forEach(p => {
+      const card = document.createElement("div");
+      card.className = "plant-card" +
+        (p.status === "cancelled" ? " cancelled" : "") +
+        (p.status === "under-construction" ? " under-construction" : "");
+      card.dataset.id = p.id;
+      card.style.borderLeftColor = plantColor(p);
+
+      const badgeCountry = `<span class="badge badge-${p.country.toLowerCase()}">${p.country === "Chile" ? "🇨🇱 CL" : "🇵🇪 PE"}</span>`;
+      const badgeMW = p.mw ? `<span class="badge badge-mw">${p.mw.toLocaleString()} MW</span>` : "";
+      const badgeYear = p.year ? `<span class="badge badge-year">${p.year}</span>` : "";
+      const badgeTurbine = p.turbine && p.turbine !== "N/A – Cancelled" ? `<span class="badge badge-turbine">${p.turbine.split(' ')[0]}</span>` : "";
+      const badgeStatus = p.status === "cancelled"
+        ? `<span class="badge badge-cancelled">Cancelled</span>`
+        : p.status === "under-construction"
+        ? `<span class="badge badge-construction">In Dev.</span>`
+        : "";
+      const gl = p.glacial
+        ? (p.glacial.level === "heavy"   ? `<span title="${p.glacial.source}" style="cursor:help;font-size:0.75rem">❄❄❄</span>`
+         : p.glacial.level === "partial" ? `<span title="${p.glacial.source}" style="cursor:help;font-size:0.75rem">❄❄</span>`
+         : `<span title="${p.glacial.source}" style="cursor:help;font-size:0.75rem;opacity:0.5">❄</span>`)
+        : "";
+
+      card.innerHTML = `
+        <div class="card-name">${p.name}</div>
+        <div class="card-meta">${badgeCountry}${badgeMW}${badgeYear}${badgeTurbine}${badgeStatus}${gl}</div>
+      `;
+      card.addEventListener("click", () => focusPlant(p.id));
+      listEl.appendChild(card);
+    });
+  });
+
+  updateStats(filtered);
+}
+
+function focusPlant(id) {
+  // remove active from all cards
+  document.querySelectorAll(".plant-card").forEach(c => c.classList.remove("active"));
+  const card = document.querySelector(`.plant-card[data-id="${id}"]`);
+  if (card) { card.classList.add("active"); card.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+  const p = plants.find(x => x.id === id);
+  if (p && markers[id]) {
+    map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 9), { duration: 1.2 });
+    markers[id].openPopup();
+  }
+}
+
+function updateStats(filteredPlants) {
+  const ops = filteredPlants.filter(p => p.status === "operational");
+  const totalMW = ops.reduce((s, p) => s + (p.mw || 0), 0);
+  const totalGWh = ops.reduce((s, p) => s + (p.gwh || 0), 0);
+  const years = ops.map(p => p.year).filter(Boolean);
+  const oldest = years.length ? Math.min(...years) : null;
+  document.getElementById("stat-total").textContent = filteredPlants.length;
+  document.getElementById("stat-mw").textContent = totalMW.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  document.getElementById("stat-gwh").textContent = totalGWh.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  document.getElementById("stat-oldest").textContent = oldest ? oldest : "–";
+}
+
+/* ============================================================
+   FILTER BUTTONS
+   ============================================================ */
+document.querySelectorAll(".filter-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const f = btn.dataset.filter;
+    if (f === "cancelled") {
+      showCancelled = !showCancelled;
+      btn.classList.toggle("active", showCancelled);
+    } else {
+      document.querySelectorAll(".filter-btn:not(.cancelled-btn)").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeFilter = f;
+    }
+    // Update marker visibility
+    plants.forEach(p => {
+      const visible =
+        (activeFilter === "all" || p.filterKey === activeFilter) &&
+        (showCancelled || p.status !== "cancelled");
+      if (visible) markers[p.id].addTo(map);
+      else map.removeLayer(markers[p.id]);
+    });
+    buildSidebar();
+  });
+});
+
+/* ============================================================
+   SEARCH
+   ============================================================ */
+document.getElementById("search-input").addEventListener("input", e => {
+  searchQuery = e.target.value.toLowerCase().trim();
+  buildSidebar();
+});
+
+/* ============================================================
+   INIT
+   ============================================================ */
+buildSidebar();
+
+// Fit map to South America bounds covering both countries
+map.fitBounds([[-55.5, -80], [-8, -68]], { padding: [20, 20] });
+</script>
+</body>
+</html>
